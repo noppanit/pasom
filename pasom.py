@@ -3,17 +3,17 @@
 # requires-python = ">=3.10"
 # dependencies = ["librosa", "soundfile", "python-stretch", "pyloudnorm", "scipy", "numpy"]
 # ///
-"""djmix: turn a folder of songs into one continuous, beat-matched DJ mix.
+"""pasom: turn a folder of songs into one continuous, beat-matched DJ mix.
 
     pip install librosa python-stretch pyloudnorm scipy numpy   (plus ffmpeg)
-    python djmix.py ~/Music/my-set -o mix.mp3
+    python pasom.py ~/Music/my-set -o mix.mp3
 
 Pipeline:  analyze (signals) -> plan (decisions, JSON) -> render (DSP)
 
 The plan is saved next to the mix. Edit it (order, in/out times, style) and
-re-render with:  python djmix.py --plan mix.plan.json -o mix2.mp3
+re-render with:  python pasom.py --plan mix.plan.json -o mix2.mp3
 
-After listening, rate each transition:  python djmix.py --rate mix.plan.json
+After listening, rate each transition:  python pasom.py --rate mix.plan.json
 Ratings go to ratings.jsonl, the training data for a learned planner.
 """
 import argparse
@@ -557,7 +557,7 @@ def main():
         for k, p in enumerate(files, 1):
             print(f"  analyzing {k}/{len(files)}: {p.name}", flush=True)
             try:
-                songs.append(analyze_cached(p, args.folder / ".djmix-cache"))
+                songs.append(analyze_cached(p, args.folder / ".pasom-cache"))
             except Exception as e:                  # one bad file shouldn't kill the set
                 print(f"    skipped: {e}", file=sys.stderr)
         if len(songs) < 2:

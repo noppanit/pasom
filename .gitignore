@@ -13,7 +13,7 @@
 *.plan.json
 *.tracklist.txt
 ratings.jsonl
-.djmix-cache/
+.pasom-cache/
 
 testset/
 testout/

@@ -2,11 +2,11 @@
 # requires-python = ">=3.10"
 # dependencies = ["librosa", "soundfile", "python-stretch", "pyloudnorm", "scipy", "numpy"]
 # ///
-"""Synthesize songs with known beats, run djmix, measure real alignment error."""
+"""Synthesize songs with known beats, run pasom, measure real alignment error."""
 import json, subprocess, sys
 from pathlib import Path
 import numpy as np, soundfile as sf
-import djmix
+import pasom
 SR = 44100
 rng = np.random.default_rng(0)
 
@@ -44,7 +44,7 @@ sf.write(d/"ambient.wav", np.cumsum(rng.standard_normal(SR*50))*1e-3 % .3 - .15,
 sf.write(d/"silent.wav", np.zeros(SR*40), SR)
 sf.write(d/"short.wav", np.zeros(SR*5), SR)
 (d/"broken.mp3").write_bytes(b"not audio")
-r = subprocess.run([sys.executable, "djmix.py", str(d), "-o", "testout/mix.mp3"], capture_output=True, text=True)
+r = subprocess.run([sys.executable, "pasom.py", str(d), "-o", "testout/mix.mp3"], capture_output=True, text=True)
 print(r.stdout[-2500:], r.stderr[-1500:]); assert r.returncode == 0
 
 plan = json.load(open("testout/mix.plan.json"))
@@ -72,7 +72,7 @@ def onsets(y, approx):
     return np.array(o)
 for sp in (.94, 1.03, 1.07):
     t = dict(seconds=16*4*beat/sp, speed=sp, b_in=.7)
-    y, resume = djmix.entry(x, t, beat)
+    y, resume = pasom.entry(x, t, beat)
     k = np.arange(1, 95)+.5; src = .7 + k*beat
     edges = [0, 64*beat] + [64*beat + 8*beat*j for j in range(1, 5)]
     sps = [sp] + [sp + (1-sp)*j/5 for j in range(1, 5)]
@@ -86,7 +86,7 @@ q = np.sqrt(np.convolve((y**2).mean(1), np.ones(sr//2)/(sr//2), "same"))[sr:-4*s
 assert len(y) and not np.isnan(y).any() and np.abs(y).max() <= 1
 out = Path("testout/ratings.jsonl"); out.unlink(missing_ok=True)
 answers = iter(["nine", "4 smooth", "", "2 vocals clash", "q"])
-djmix.rate(Path("testout/mix.plan.json"), out, ask=lambda _: next(answers))
+pasom.rate(Path("testout/mix.plan.json"), out, ask=lambda _: next(answers))
 rows = [json.loads(l) for l in out.read_text().splitlines()]
 assert [r["score"] for r in rows] == [4, 2] and rows[1]["note"] == "vocals clash" and "key_distance" in rows[0]
 print("ok")
