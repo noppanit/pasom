@@ -50,9 +50,11 @@ Scores and notes are added to `ratings.jsonl`. Nothing learns from them yet. The
 
 ```
 songs -> signals -> plan (JSON) -> audio
-         librosa    rules today    time-stretch, EQ, limiter
-                    a model later
+         Beat This!  rules today   time-stretch, EQ, limiter
+         librosa     a model later
 ```
+
+Beats and downbeats come from the [Beat This!](https://github.com/CPJKU/beat_this) model. Its weights (80 MB) download on first use. If it can't load, Pasom warns you and uses librosa. An NVIDIA or Apple GPU is used when PyTorch can see one.
 
 The planner never touches audio, so a trained model can replace the rules without changing anything else.
 
@@ -60,7 +62,6 @@ When a song has no steady beat, or two tempos are more than 8% apart, Pasom uses
 
 ## Roadmap
 
-- [ ] Better beats and downbeats with [Beat This!](https://github.com/CPJKU/beat_this)
 - [ ] Separate vocals, so two singers never overlap
 - [ ] Compare how songs sound when choosing the order
 - [ ] Learn the order and transitions from `ratings.jsonl`
@@ -68,7 +69,7 @@ When a song has no steady beat, or two tempos are more than 8% apart, Pasom uses
 ## Known limits
 
 - Tested on synthetic songs with known beats. Real recordings are harder, especially finding the first beat of the bar.
-- Assumes four beats to the bar.
+- Only beat-matches songs with four beats to the bar.
 - Needs audio files you have the right to use. It does not download music, and streaming-app downloads are copy-protected.
 
 ## Tests

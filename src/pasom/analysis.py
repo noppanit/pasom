@@ -7,9 +7,10 @@ from pathlib import Path
 import numpy as np
 
 from .audio import ASR, decode
+from .models import beat_model
 
 HOP = 256
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 3
 TARGET_LUFS = -14.0
 MIN_SONG = 30.0
 
@@ -32,7 +33,18 @@ def detect_key(chroma):
     return NOTES[k] + ("" if mode == "B" else "m"), camelot, mode
 
 
-def fit_grid(beats, env, low_env, chroma, lo, hi):
+def find_beats(y, env):
+    """(beat times, downbeat times). Downbeats are None when only librosa is available."""
+    model = beat_model()
+    if model:
+        beats, downbeats = model(y, ASR)
+        return np.asarray(beats, float), np.asarray(downbeats, float)
+    import librosa
+    _, beats = librosa.beat.beat_track(onset_envelope=env, sr=ASR, hop_length=HOP, units="time", trim=False)
+    return np.asarray(beats, float), None
+
+
+def fit_grid(beats, downbeats, env, low_env, chroma, lo, hi):
     """Fit a straight beat grid to the beats in [lo, hi] seconds.
 
     Fitting locally (intro and outro separately) means slow drift over a song
@@ -62,21 +74,35 @@ def fit_grid(beats, env, low_env, chroma, lo, hi):
     a, z = int(lo * fps), max(int(lo * fps) + 1, int(hi * fps))
     pulse = float(peak(env, frames).mean() / (env[a:z].mean() + 1e-9))
 
-    # Trackers often lock onto off-beat hi-hats. The kick tells us the real beat.
-    off = np.clip(np.round((grid + period / 2) * fps).astype(int), 0, len(env) - 1)
-    if peak(low_env, off).mean() > 1.2 * peak(low_env, frames).mean():
-        t0, frames = t0 + period / 2, off
+    meter = 4
+    if downbeats is not None:
+        meter, phase = vote_downbeats((downbeats[(downbeats >= lo) & (downbeats <= hi)] - t0) / period)
+    else:
+        # Trackers often lock onto off-beat hi-hats. The kick tells us the real beat.
+        off = np.clip(np.round((grid + period / 2) * fps).astype(int), 0, len(env) - 1)
+        if peak(low_env, off).mean() > 1.2 * peak(low_env, frames).mean():
+            t0, frames = t0 + period / 2, off
 
-    # Downbeat = beat phase with most kick/bass attack plus harmonic change.
-    kick = peak(low_env, frames)
-    half = max(1, int(period * fps))
-    change = np.array([
-        1 - np.dot(u := chroma[:, max(0, f - half):f + 1].mean(1), w := chroma[:, f:f + half].mean(1))
-        / (np.linalg.norm(u) * np.linalg.norm(w) + 1e-9) for f in frames])
-    score = kick / (kick.mean() + 1e-9) + 1.5 * change / (change.mean() + 1e-9)
-    phase = int(np.argmax([score[p::4].mean() for p in range(4)]))
-    return {"t0": float(t0 + phase * period), "period": float(period),
+        # Downbeat = beat phase with most kick/bass attack plus harmonic change.
+        kick = peak(low_env, frames)
+        half = max(1, int(period * fps))
+        change = np.array([
+            1 - np.dot(u := chroma[:, max(0, f - half):f + 1].mean(1), w := chroma[:, f:f + half].mean(1))
+            / (np.linalg.norm(u) * np.linalg.norm(w) + 1e-9) for f in frames])
+        score = kick / (kick.mean() + 1e-9) + 1.5 * change / (change.mean() + 1e-9)
+        phase = int(np.argmax([score[p::4].mean() for p in range(4)]))
+    return {"t0": float(t0 + phase * period), "period": float(period), "meter": meter,
             "jitter": jitter, "pulse": pulse}
+
+
+def vote_downbeats(positions):
+    """(beats per bar, which beat of the grid starts a bar) from downbeats given in beats."""
+    k = np.round(positions).astype(int)
+    if len(k) < 3:
+        return 4, 0
+    gaps = np.diff(k)
+    meter = 3 if (gaps % 4 != 0).mean() > .5 and (gaps % 3 == 0).mean() > .5 else 4
+    return meter, int(np.bincount(k % meter, minlength=meter).argmax())
 
 
 def analyze(path):
@@ -103,13 +129,11 @@ def analyze(path):
     chroma = librosa.feature.chroma_cqt(y=y, sr=ASR, hop_length=HOP)
     n = min(len(env), chroma.shape[1])
     env, low_env, chroma = env[:n], low_env[:n], chroma[:, :n]
-    _, beats = librosa.beat.beat_track(onset_envelope=env, sr=ASR, hop_length=HOP,
-                                       units="time", trim=False)
-    beats = np.asarray(beats, float)
+    beats, downbeats = find_beats(y, env)
 
     span = min(60.0, (end - start) / 2)
-    grid_in = fit_grid(beats, env, low_env, chroma, start, start + span)
-    grid_out = fit_grid(beats, env, low_env, chroma, end - span, end)
+    grid_in = fit_grid(beats, downbeats, env, low_env, chroma, start, start + span)
+    grid_out = fit_grid(beats, downbeats, env, low_env, chroma, end - span, end)
     period = float(np.median(np.diff(beats))) if len(beats) > 8 else 0.5
 
     # Section novelty, sampled every half second, to put mixes on section changes.
@@ -139,7 +163,8 @@ def analyze(path):
 
 def analyze_cached(path, cache_dir):
     st = os.stat(path)
-    sig = f"{ANALYSIS_VERSION}|{Path(path).resolve()}|{st.st_size}|{st.st_mtime_ns}"
+    tracker = "beat-this" if beat_model() else "librosa"
+    sig = f"{ANALYSIS_VERSION}|{tracker}|{Path(path).resolve()}|{st.st_size}|{st.st_mtime_ns}"
     f = cache_dir / (hashlib.sha1(sig.encode()).hexdigest()[:16] + ".json")
     if f.exists():
         try:

@@ -15,7 +15,7 @@ GLIDE_BARS = 8          # bars to ease back to the song's own tempo
 
 
 def grid_ok(g):
-    return bool(g) and g["jitter"] <= MAX_JITTER and g["pulse"] >= MIN_PULSE
+    return bool(g) and g["jitter"] <= MAX_JITTER and g["pulse"] >= MIN_PULSE and g["meter"] == 4
 
 
 def speed_ratio(a, b):
