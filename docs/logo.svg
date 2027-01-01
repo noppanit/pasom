@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" role="img" aria-labelledby="t">
+  <title id="t">Pasom</title>
+  <!-- One song's bars fall while the next one's rise, crossing in the middle. -->
+  <g stroke-width="7" stroke-linecap="round" fill="none">
+    <path stroke="#E8553D" d="M14 24v72M26.5 34v52M51.5 43v34M76.5 53v14"/>
+    <path stroke="#0E9AA7" d="M39 53v14M64 43v34M89 34v52M101.5 24v72"/>
+  </g>
+  <g stroke="#7A6FF0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M144 42v56"/><circle cx="163" cy="61" r="19"/>
+    <circle cx="219" cy="61" r="19"/><path d="M238 42v38"/>
+    <path d="M283 47c-4-4-8-5-12-5-7 0-12 4-12 9 0 12 25 7 25 20 0 6-6 9-13 9-5 0-10-2-13-6"/>
+    <circle cx="321" cy="61" r="19"/>
+    <path d="M360 80V42M360 57c0-10 5-15 12-15s12 5 12 14v24M384 56c0-9 5-14 12-14s12 5 12 14v24M384 56v24"/>
+  </g>
+</svg>
