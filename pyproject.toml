@@ -19,6 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 models = [
     "beat-this>=1.1",
+    "demucs>=4.1",
     "torch>=2.6",
     "torchaudio>=2.6",
 ]
