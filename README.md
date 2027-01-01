@@ -8,10 +8,10 @@ Pasom finds the tempo, key and structure of each song, picks an order, lines up 
 
 ## Use it
 
-You need [uv](https://docs.astral.sh/uv/) and ffmpeg (`brew install ffmpeg`).
+You need [uv](https://docs.astral.sh/uv/). It installs everything else, including ffmpeg if you don't have it.
 
 ```bash
-uv run --script pasom.py ~/Music/my-set -o mix.mp3
+uv run pasom ~/Music/my-set -o mix.mp3
 ```
 
 You get three files:
@@ -21,7 +21,7 @@ You get three files:
 - `mix.plan.json`, every decision, which you can edit and render again
 
 ```bash
-uv run --script pasom.py --plan mix.plan.json -o mix2.mp3
+uv run pasom --plan mix.plan.json -o mix2.mp3
 ```
 
 Add `--keep-order` to use filename order, `--max-bars 8` for shorter blends, or `--dry-run` to see the plan without rendering.
@@ -31,7 +31,7 @@ Add `--keep-order` to use filename order, `--max-bars 8` for shorter blends, or 
 Listen to the mix, then score each transition from 1 to 5:
 
 ```bash
-uv run --script pasom.py --rate mix.plan.json
+uv run pasom --rate mix.plan.json
 ```
 
 Scores and notes are added to `ratings.jsonl`. Nothing learns from them yet. They are the training data for the next step.
@@ -64,10 +64,11 @@ When a song has no steady beat, or two tempos are more than 8% apart, Pasom uses
 ## Tests
 
 ```bash
-uv run --script test_pasom.py
+uv run ruff check .
+uv run pytest -n auto
 ```
 
-It builds test songs, mixes them, measures the beat alignment and prints `ok`.
+The tests build songs with known beats, mix them and measure the beat alignment.
 
 ## License
 
