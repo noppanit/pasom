@@ -12,7 +12,7 @@
 
 Turn a folder of songs into one continuous, beat-matched DJ mix, then teach it your style.
 
-Pasom finds the tempo, key and structure of each song, picks an order, lines up the beats, swaps the basslines halfway through each blend and evens out the volume.
+Pasom finds the tempo, key and structure of each song, picks an order, lines up the beats, glides from one tempo to the next, swaps the basslines halfway through each blend and evens out the volume.
 
 ## Use it
 
@@ -58,7 +58,13 @@ Beats and downbeats come from the [Beat This!](https://github.com/CPJKU/beat_thi
 
 The planner never touches audio, so a trained model can replace the rules without changing anything else.
 
-When a song has no steady beat, or two tempos are more than 8% apart, Pasom uses a 6-second crossfade.
+How two songs meet depends on their tempos, after checking whether half or double time fits better:
+
+| Tempo gap | Transition |
+| --- | --- |
+| up to 30% | **Blend**, 4 to 16 bars. Both songs speed up or slow down together, a little on every bar line, from the first song's tempo to the second's. Basslines swap on the middle downbeat |
+| more, or different bar lengths | **Echo-out**. The first song cuts on a downbeat, its last beat echoes for a bar, and the next song drops in |
+| no steady beat | 6-second crossfade |
 
 ## Roadmap
 

@@ -5,7 +5,9 @@ import numpy as np
 
 from .analysis import TARGET_LUFS
 from .audio import SR, decode, ffmpeg
-from .planning import GLIDE_BARS
+from .planning import b_resumes, ramp
+
+JOIN = int(0.02 * SR)   # crossfade wherever two pieces of audio meet
 
 
 def fit_length(x, n):
@@ -17,28 +19,21 @@ def take(x, t0, n):
     return fit_length(x[:, i:i + n], n)
 
 
-def entry(x, t, beat):
-    """Incoming song: overlap at the matched speed, then glide to its own tempo.
+def edges(t):
+    """Sample positions of the bar lines of a blend, first and last included."""
+    return np.round(np.concatenate([[0], np.cumsum(ramp(t))]) * SR).astype(int)
 
-    Returns (audio, source time where untouched audio resumes)."""
-    n_over = int(round(t["seconds"] * SR))
-    src = t["seconds"] * t["speed"]
-    if abs(t["speed"] - 1) < 2e-4:
-        return take(x, t["b_in"], n_over), t["b_in"] + src
-    bar = 4 * beat
-    avail = x.shape[1] / SR - (t["b_in"] + src)
-    steps = max(0, min(GLIDE_BARS // 2, int(avail / (2 * bar)) - 1))
-    parts = [(src, t["speed"])] + [(2 * bar, t["speed"] + (1 - t["speed"]) * (k + 1) / (steps + 1))
-                                   for k in range(steps)]
-    join = int(0.02 * SR)
-    out, pos = None, t["b_in"]
-    for length, speed in parts:
-        n = int(round(length / speed * SR))
-        lead = join if out is not None else 0       # overlap for a click-free join
-        seg = stretch(x, pos - lead / SR * speed, n + lead, speed)
-        out = seg if out is None else splice(out, seg, join)
-        pos += length
-    return out, pos
+
+def warp(x, start, bar, lines):
+    """Play x from `start`, fitting each source bar of `bar` seconds between two of the given bar lines."""
+    out = np.zeros((x.shape[0], 0), np.float32)
+    for k, n in enumerate(np.diff(lines)):
+        speed = bar * SR / n
+        lead = JOIN if k else 0                     # start early, so bars join without a click
+        t0 = start + k * bar - lead / SR * speed
+        seg = take(x, t0, n + lead) if abs(speed - 1) < 2e-4 else stretch(x, t0, n + lead, speed)
+        out = splice(out, seg, JOIN) if k else seg
+    return out
 
 
 def stretch(x, t0, n_out, speed):
@@ -47,7 +42,7 @@ def stretch(x, t0, n_out, speed):
     pad = 0.2                                       # context so edges stay clean
     src = take(np.pad(x, ((0, 0), (SR, 0))), t0 + 1 - pad, int((n_out / SR * speed + 2 * pad) * SR))
     st = Signalsmith.Stretch()
-    st.preset(2, SR)
+    st.preset(x.shape[0], SR)          # must match, or it reads out of bounds
     st.setTimeFactor(speed)
     y = np.asarray(st.process(np.ascontiguousarray(src)), np.float32)
     i = int(round(pad / speed * SR))
@@ -60,19 +55,48 @@ def bass_split(x, hz=180):
     return low, x - low
 
 
-def overlap(a, b, t):
+def eq_blend(a, b, mid):
+    """Bring b in without bass, swap basslines at sample `mid` (a downbeat), then fade a out."""
     n = a.shape[1]
-    p = np.linspace(0, 1, n, dtype=np.float32)
-    if t["style"] == "fade":
-        return a * np.cos(p * np.pi / 2) + b * np.sin(p * np.pi / 2)
-    # Bring b in without bass, swap basslines on the middle downbeat, fade a out.
+    i = np.arange(n, dtype=np.float32)
+    up = np.sin(np.clip(i / mid, 0, 1) * np.pi / 2)
+    down = np.cos(np.clip((i - mid) / (n - mid), 0, 1) * np.pi / 2)
+    swap = np.clip((i - mid) / (0.05 * SR) + 0.5, 0, 1)     # 50 ms, avoids a click
     al, ah = bass_split(a)
     bl, bh = bass_split(b)
-    up = np.sin(np.clip(p * 2, 0, 1) * np.pi / 2)
-    down = np.cos(np.clip(p * 2 - 1, 0, 1) * np.pi / 2)
-    ramp = 0.05 * SR / n                            # 50 ms swap, avoids a click
-    swap = np.clip((p - 0.5) / ramp + 0.5, 0, 1)
     return ah * down + bh * up + al * np.sqrt(1 - swap) + bl * np.sqrt(swap)
+
+
+def echo_out(x, t):
+    """Cut x on a downbeat and let its last beat repeat, quieter and thinner each time."""
+    beat, cut = int(round(t["beat"] * SR)), int(round(t["a_out"] * SR))
+    last = fit_length(x[:, max(0, cut - beat - JOIN):cut], beat + JOIN)
+    low, high = bass_split(last, 400)
+    out = x[:, cut - JOIN:cut]
+    repeats = int(round(t["seconds"] / t["beat"]))
+    for k in range(1, repeats + 1):
+        out = splice(out, (high + low * 0.75 ** k) * 0.85 ** k, JOIN)
+    n = int(round(t["seconds"] * SR))
+    hold = np.clip(2 - 2 * np.arange(n, dtype=np.float32) / n, 0, 1)    # fades once the next song is in
+    return fit_length(out[:, JOIN:], n) * hold
+
+
+def transition(a, b, t):
+    """The audio from the moment a starts leaving until b plays alone."""
+    n = int(round(t["seconds"] * SR))
+    if t["style"] == "fade":
+        p = np.linspace(0, np.pi / 2, n, dtype=np.float32)
+        return take(a, t["a_out"], n) * np.cos(p) + take(b, t["b_in"], n) * np.sin(p)
+    if t["style"] == "echo":
+        out = echo_out(a, t)
+        drop = n - int(round((b_resumes(t) - t["b_in"]) * SR))
+        entry = take(b, t["b_in"], n - drop)
+        entry[:, :200] *= np.linspace(0, 1, 200, dtype=np.float32)
+        out[:, drop:] += entry
+        return out
+    lines = edges(t)
+    return eq_blend(warp(a, t["a_out"], t["a_bar"], lines), warp(b, t["b_in"], t["b_bar"], lines),
+                    lines[t["bars"] // 2])
 
 
 def splice(x, y, n):
@@ -100,38 +124,33 @@ def render(plan, out):
         [ffmpeg(), "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
          "-af", "alimiter=limit=0.89:attack=5:release=80:level=disabled:latency=1",
          "-ar", str(SR), *codec[out.suffix.lower()], str(part)], stdin=subprocess.PIPE)
-    written, tail, starts = 0, None, []
+    written, starts = 0, []
 
     def emit(x):
         nonlocal written
         ff.stdin.write(np.ascontiguousarray(x.T, dtype=np.float32).tobytes())
         written += x.shape[1]
 
-    join = int(0.02 * SR)
+    previous = None
     try:
         for i, s in enumerate(S):
             print(f"  rendering {i + 1}/{len(S)}: {s['title']}", flush=True)
             x = decode(s["path"], SR, 2) * np.float32(10 ** (np.clip(TARGET_LUFS - s["lufs"], -15, 12) / 20))
+            begin = max(0.0, s["start"] - 0.1)
             starts.append(written / SR)
             if i:
                 t = T[i - 1]
-                head, resume = entry(x, t, s["beat"])
-                n = tail.shape[1]
-                emit(overlap(tail, head[:, :n], t))
-                head = head[:, n:]
-            else:
-                head, resume = np.zeros((2, 0), np.float32), max(0.0, s["start"] - 0.1)
+                if t["style"] == "echo":
+                    starts[-1] += t["seconds"] / 2
+                body = transition(previous, x, t)
+                begin = b_resumes(t)
             stop = T[i]["a_out"] if i < len(T) else min(s["duration"], s["end"] + 3)
-            r, e = int(round(resume * SR)), int(round(stop * SR))
+            r, e = int(round(begin * SR)), int(round(stop * SR))
             if e < r:
                 raise ValueError(f"'{s['title']}' has no room between its two transitions; "
                                  "move a_out later in the plan")
-            if head.shape[1]:
-                emit(splice(head, x[:, max(0, r - join):e], join))
-            else:
-                emit(x[:, r:e])
-            if i < len(T):
-                tail = take(x, stop, int(round(T[i]["seconds"] * SR)))
+            emit(splice(body, x[:, max(0, r - JOIN):e], JOIN) if i else x[:, r:e])
+            previous = x
         ff.stdin.close()
         if ff.wait() != 0:
             raise RuntimeError("ffmpeg failed while encoding")
