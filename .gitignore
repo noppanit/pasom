@@ -8,6 +8,10 @@
 *.opus
 *.aif
 *.aiff
+*.mp4
+*.mov
+*.webm
+*.mkv
 
 # Your library and taste: local paths, song titles, scores
 *.plan.json
@@ -20,3 +24,6 @@ testout/
 __pycache__/
 .venv/
 .DS_Store
+.pytest_cache/
+.ruff_cache/
+dist/
