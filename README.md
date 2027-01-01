@@ -1,4 +1,12 @@
-# Pasom
+<p align="center"><img src="docs/logo.svg" alt="Pasom" width="380"></p>
+
+<p align="center">Drop in a few songs. Get back one continuous DJ mix.</p>
+
+<p align="center">
+  <a href="https://github.com/noppanit/pasom/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/noppanit/pasom/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-7A6FF0"></a>
+  <img alt="Python 3.11 to 3.13" src="https://img.shields.io/badge/python-3.11%20to%203.13-0E9AA7">
+</p>
 
 *Pasom (ผสม) is Thai for "mix".*
 
@@ -69,6 +77,10 @@ uv run pytest -n auto
 ```
 
 The tests build songs with known beats, mix them and measure the beat alignment.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

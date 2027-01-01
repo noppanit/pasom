@@ -1,0 +1,14 @@
+name: Something broke
+description: An error, a crash or a page that does not work
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Include the command you ran and the full message.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: System
+      placeholder: Windows 11, Python 3.12, no GPU

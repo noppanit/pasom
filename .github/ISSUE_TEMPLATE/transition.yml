@@ -1,0 +1,17 @@
+name: A transition sounds wrong
+description: Beats clash, vocals overlap, a jump in volume
+labels: [sound]
+body:
+  - type: textarea
+    attributes:
+      label: What do you hear, and when in the mix?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: The transition from your .plan.json
+      description: Paste the one entry. Please do not attach music you have no right to share.
+      render: json
+  - type: input
+    attributes:
+      label: The two songs' real tempos, if you know them
