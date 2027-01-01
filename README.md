@@ -68,3 +68,7 @@ uv run --script test_pasom.py
 ```
 
 It builds test songs, mixes them, measures the beat alignment and prints `ok`.
+
+## License
+
+[MIT](LICENSE)
