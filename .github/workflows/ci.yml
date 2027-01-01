@@ -44,5 +44,5 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-      - run: uv sync --locked
+      - run: uv sync --locked --no-group models
       - run: uv run --no-sync pytest -n auto --durations=5

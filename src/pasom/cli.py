@@ -12,6 +12,7 @@ Ratings go to ratings.jsonl, the training data for a learned planner.
 """
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -34,6 +35,7 @@ def main(argv=None):
     ap.add_argument("--rate", type=Path, metavar="PLAN", help="score the transitions of a finished mix")
     ap.add_argument("--ratings", type=Path, default=Path("ratings.jsonl"), help="where scores are saved")
     args = ap.parse_args(argv)
+    logging.basicConfig(format="  %(levelname)s: %(message)s")
     for f in (args.plan, args.rate):
         if f and not f.is_file():
             sys.exit(f"Plan not found: {f}")

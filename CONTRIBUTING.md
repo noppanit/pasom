@@ -12,7 +12,13 @@ uv run pytest -n auto
 ```
 
 The fast tests need no downloads. They build songs with known beats, mix them and measure the error in
-milliseconds.
+milliseconds. To also test the real models (this downloads their weights once):
+
+```bash
+uv run pytest -m models
+```
+
+Set `PASOM_NO_MODELS=1` to run Pasom itself without them.
 
 ## Where things live
 
@@ -20,6 +26,7 @@ milliseconds.
 | --- | --- |
 | `audio.py` | find ffmpeg, decode files |
 | `analysis.py` | tempo, beat grid, key, loudness, sections |
+| `models.py` | load Beat This!, or explain why it cannot |
 | `planning.py` | song order and transitions, as plain JSON. Never touches audio |
 | `render.py` | time-stretching, mixing, encoding |
 

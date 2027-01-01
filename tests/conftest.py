@@ -4,6 +4,8 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+os.environ["PASOM_NO_MODELS"] = "1"        # fast tests never download weights
+
 # Parallel workers compiling librosa into one numba cache corrupt it, and every
 # later run then crashes. Give each worker its own. Must run before librosa loads.
 if worker := os.environ.get("PYTEST_XDIST_WORKER"):
