@@ -10,9 +10,10 @@ from .audio import ASR, decode
 from .models import beat_model
 
 HOP = 256
-ANALYSIS_VERSION = 3
+ANALYSIS_VERSION = 4
 TARGET_LUFS = -14.0
 MIN_SONG = 30.0
+MAX_JITTER = 0.030      # seconds of beat-grid wobble we accept
 
 
 MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -42,6 +43,34 @@ def find_beats(y, env):
     import librosa
     _, beats = librosa.beat.beat_track(onset_envelope=env, sr=ASR, hop_length=HOP, units="time", trim=False)
     return np.asarray(beats, float), None
+
+
+def steady_runs(beats, shortest=32):
+    """Split beats into stretches of one tempo. Real songs lose the beat in intros and breakdowns."""
+    runs, run, gaps = [], [], []
+    for t in beats:
+        if gaps:
+            period = np.median(gaps[-16:])
+            skipped = np.round((t - run[-1]) / period)
+            if not 1 <= skipped <= 4 or abs((t - run[-1]) / skipped - period) > .12 * period:
+                runs.append(run)
+                run, gaps = [run[-1]], []
+        if run:
+            gaps.append((t - run[-1]) / (np.round((t - run[-1]) / np.median(gaps[-16:])) if gaps else 1))
+        run.append(t)
+    runs.append(run)
+    return [np.array(r) for r in runs if len(r) >= shortest]
+
+
+def best_grid(runs, downbeats, env, low_env, chroma, at_end):
+    """Grid of the first (or last) steady stretch: a long window if the tempo holds, else a shorter one."""
+    for run in runs[::-1] if at_end else runs:
+        for span in (60, 40, 25):
+            lo, hi = (max(run[0], run[-1] - span), run[-1]) if at_end else (run[0], min(run[-1], run[0] + span))
+            g = fit_grid(run, downbeats, env, low_env, chroma, lo - .01, hi + .01)
+            if g and g["jitter"] <= MAX_JITTER:
+                return g | {"from": float(lo), "to": float(hi)}
+    return None
 
 
 def fit_grid(beats, downbeats, env, low_env, chroma, lo, hi):
@@ -131,10 +160,10 @@ def analyze(path):
     env, low_env, chroma = env[:n], low_env[:n], chroma[:, :n]
     beats, downbeats = find_beats(y, env)
 
-    span = min(60.0, (end - start) / 2)
-    grid_in = fit_grid(beats, downbeats, env, low_env, chroma, start, start + span)
-    grid_out = fit_grid(beats, downbeats, env, low_env, chroma, end - span, end)
-    period = float(np.median(np.diff(beats))) if len(beats) > 8 else 0.5
+    runs = steady_runs(beats[(beats >= start) & (beats <= end)])
+    grid_in = best_grid(runs, downbeats, env, low_env, chroma, at_end=False)
+    grid_out = best_grid(runs, downbeats, env, low_env, chroma, at_end=True)
+    period = grid_out["period"] if grid_out else float(np.median(np.diff(beats))) if len(beats) > 8 else 0.5
 
     # Section novelty, sampled every half second, to put mixes on section changes.
     feats = np.vstack([chroma, (db[:, :n] + 80) / 40])
