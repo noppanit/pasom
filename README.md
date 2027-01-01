@@ -22,6 +22,8 @@ You need [uv](https://docs.astral.sh/uv/). It installs everything else, includin
 uv run pasom ~/Music/my-set -o mix.mp3
 ```
 
+Pasom reads mp3, wav, flac, m4a, aac, ogg, opus and aiff, and uses the audio track of mp4, mov, webm and mkv videos.
+
 You get three files:
 
 - `mix.mp3`, the mix
