@@ -15,8 +15,8 @@
 ratings.jsonl
 .pasom-cache/
 
-testset/
-testout/
+dist/
+*.egg-info/
 __pycache__/
 .venv/
 .DS_Store
