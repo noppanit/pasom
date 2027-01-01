@@ -1,0 +1,22 @@
+# Never commit music
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.aif
+*.aiff
+
+# Your library and taste: local paths, song titles, scores
+*.plan.json
+*.tracklist.txt
+ratings.jsonl
+.djmix-cache/
+
+testset/
+testout/
+__pycache__/
+.venv/
+.DS_Store
