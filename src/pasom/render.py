@@ -5,7 +5,8 @@ import numpy as np
 
 from .analysis import TARGET_LUFS
 from .audio import SR, decode, ffmpeg
-from .planning import b_resumes, ramp
+from .planning import a_ends, b_resumes, ramp
+from .stems import mix_stems, pick_vocal_switch, separate, vocals, without_vocals
 
 JOIN = int(0.02 * SR)   # crossfade wherever two pieces of audio meet
 
@@ -68,13 +69,18 @@ def eq_blend(a, b, mid):
 
 
 def echo_out(x, t):
-    """Cut x on a downbeat and let its last beat repeat, quieter and thinner each time."""
+    """Cut x on a downbeat and let its last beat repeat, quieter and thinner each time.
+
+    Once the next song is in, the repeats carry no voice."""
     beat, cut = int(round(t["beat"] * SR)), int(round(t["a_out"] * SR))
-    last = fit_length(x[:, max(0, cut - beat - JOIN):cut], beat + JOIN)
-    low, high = bass_split(last, 400)
+    last = take(x, t["a_out"] - (beat + JOIN) / SR, beat + JOIN)
+    split = separate(x, t["a_out"] - t["beat"], t["beat"])
+    unsung = take(without_vocals(split[0]), t["a_out"] - (beat + JOIN) / SR - split[1], beat + JOIN) if split else last
+    t["mixed_with"] = "stems" if split else "eq"
     out = x[:, cut - JOIN:cut]
     repeats = int(round(t["seconds"] / t["beat"]))
     for k in range(1, repeats + 1):
+        low, high = bass_split(last if k <= repeats // 2 else unsung, 400)
         out = splice(out, (high + low * 0.75 ** k) * 0.85 ** k, JOIN)
     n = int(round(t["seconds"] * SR))
     hold = np.clip(2 - 2 * np.arange(n, dtype=np.float32) / n, 0, 1)    # fades once the next song is in
@@ -84,9 +90,6 @@ def echo_out(x, t):
 def transition(a, b, t):
     """The audio from the moment a starts leaving until b plays alone."""
     n = int(round(t["seconds"] * SR))
-    if t["style"] == "fade":
-        p = np.linspace(0, np.pi / 2, n, dtype=np.float32)
-        return take(a, t["a_out"], n) * np.cos(p) + take(b, t["b_in"], n) * np.sin(p)
     if t["style"] == "echo":
         out = echo_out(a, t)
         drop = n - int(round((b_resumes(t) - t["b_in"]) * SR))
@@ -94,9 +97,34 @@ def transition(a, b, t):
         entry[:, :200] *= np.linspace(0, 1, 200, dtype=np.float32)
         out[:, drop:] += entry
         return out
-    lines = edges(t)
-    return eq_blend(warp(a, t["a_out"], t["a_bar"], lines), warp(b, t["b_in"], t["b_bar"], lines),
-                    lines[t["bars"] // 2])
+
+    blend = t["style"] == "blend"
+    if blend:
+        lines = edges(t)
+        mid = lines[t["bars"] // 2]
+        beats = np.interp(np.arange(4 * t["bars"]) / 4, np.arange(t["bars"] + 1), lines)
+        candidates = [int(i) for i in beats if mid * 0.7 <= i <= n * 0.9]
+
+    def laid_out(x, start, bar):
+        return warp(x, start, bar, lines) if blend else take(x, start, n)
+
+    sa = separate(a, t["a_out"], a_ends(t) - t["a_out"])
+    sb = separate(b, t["b_in"], b_resumes(t) - t["b_in"]) if sa else None
+    t["mixed_with"] = "stems" if sb else "eq"
+    if sb:
+        a, b = (laid_out(x, start - at, bar) for (x, at), start, bar in (
+            (sa, t["a_out"], t.get("a_bar")), (sb, t["b_in"], t.get("b_bar"))))
+        if not blend:
+            mid, candidates = n // 2, list(range(n // 4, 3 * n // 4, SR // 10))
+        switch = pick_vocal_switch(vocals(a), vocals(b), candidates)
+        t["vocals_switch"] = round(switch / SR, 2)  # seconds into the transition
+        return mix_stems(a, b, mid, switch, swap_rhythm=blend)
+
+    a, b = laid_out(a, t["a_out"], t.get("a_bar")), laid_out(b, t["b_in"], t.get("b_bar"))
+    if blend:
+        return eq_blend(a, b, mid)
+    p = np.linspace(0, np.pi / 2, n, dtype=np.float32)
+    return a * np.cos(p) + b * np.sin(p)
 
 
 def splice(x, y, n):

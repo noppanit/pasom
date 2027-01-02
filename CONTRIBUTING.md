@@ -26,9 +26,11 @@ Set `PASOM_NO_MODELS=1` to run Pasom itself without them.
 | --- | --- |
 | `audio.py` | find ffmpeg, decode files |
 | `analysis.py` | tempo, beat grid, key, loudness, sections |
-| `models.py` | load Beat This!, or explain why it cannot |
+| `models.py` | load Beat This! and HTDemucs, or explain why it cannot |
+| `stems.py` | split songs into stems and mix them |
 | `planning.py` | song order and transitions, as plain JSON. Never touches audio |
 | `render.py` | time-stretching, mixing, encoding |
+| `tools/check_mix.py` | measure beat alignment, gaps and clipping of a finished mix |
 
 ## Ground rules
 

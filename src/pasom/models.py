@@ -24,3 +24,16 @@ def beat_model():
     except Exception as e:                          # missing package, no network, bad download, ...
         log.warning("Beat This! is unavailable, so beats come from librosa and may be less accurate (%s)", e)
         return None
+
+
+@functools.cache
+def separator():
+    """HTDemucs, or None (with a warning) if it can't load. Weights download on first use."""
+    try:
+        if os.environ.get("PASOM_NO_MODELS"):
+            raise RuntimeError("PASOM_NO_MODELS is set")
+        from demucs.api import Separator
+        return Separator("htdemucs", device=device(), progress=False)
+    except Exception as e:
+        log.warning("HTDemucs is unavailable, so blends use EQ only and two voices may overlap (%s)", e)
+        return None

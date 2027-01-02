@@ -12,7 +12,7 @@
 
 Turn a folder of songs into one continuous, beat-matched DJ mix, then teach it your style.
 
-Pasom finds the tempo, key and structure of each song, picks an order, lines up the beats, glides from one tempo to the next, swaps the basslines halfway through each blend and evens out the volume.
+Pasom finds the tempo, key and structure of each song, picks an order, lines up the beats, glides from one tempo to the next, swaps the drums and bass halfway through each blend and evens out the volume.
 
 ## Use it
 
@@ -54,7 +54,7 @@ songs -> signals -> plan (JSON) -> audio
          librosa     a model later
 ```
 
-Beats and downbeats come from the [Beat This!](https://github.com/CPJKU/beat_this) model. Its weights (80 MB) download on first use. If it can't load, Pasom warns you and uses librosa. An NVIDIA or Apple GPU is used when PyTorch can see one.
+Beats and downbeats come from the [Beat This!](https://github.com/CPJKU/beat_this) model. Its weights (80 MB), and those of HTDemucs, download on first use. If it can't load, Pasom warns you and uses librosa. An NVIDIA or Apple GPU is used when PyTorch can see one.
 
 The planner never touches audio, so a trained model can replace the rules without changing anything else.
 
@@ -62,13 +62,14 @@ How two songs meet depends on their tempos, after checking whether half or doubl
 
 | Tempo gap | Transition |
 | --- | --- |
-| up to 30% | **Blend**, 4 to 16 bars. Both songs speed up or slow down together, a little on every bar line, from the first song's tempo to the second's. Basslines swap on the middle downbeat |
+| up to 30% | **Blend**, 4 to 16 bars. Both songs speed up or slow down together, a little on every bar line, from the first song's tempo to the second's. Drums and bass swap on the middle downbeat |
 | more, or different bar lengths | **Echo-out**. The first song cuts on a downbeat, its last beat echoes for a bar, and the next song drops in |
 | no steady beat | 6-second crossfade |
 
+Around each transition, [HTDemucs](https://github.com/adefossez/demucs) splits both songs into drums, bass, vocals and the rest. Only one song's vocals are ever turned up: the change from one singer to the other happens where it cuts the fewest sung notes. Without the model, Pasom warns you and blends with EQ, and two voices may overlap.
+
 ## Roadmap
 
-- [ ] Separate vocals, so two singers never overlap
 - [ ] Compare how songs sound when choosing the order
 - [ ] Learn the order and transitions from `ratings.jsonl`
 
